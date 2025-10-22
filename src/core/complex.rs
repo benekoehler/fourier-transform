@@ -114,6 +114,14 @@ impl std::ops::Mul<f64> for Complex {
     }
 }
 
+// Scalar multiplication
+impl std::ops::Div<f64> for Complex {
+    type Output = Self;
+    fn div(self, scalar: f64) -> Self {
+        Complex::new(self.real / scalar, self.imaginary / scalar)
+    }
+}
+
 #[cfg(test)]
 mod test {
     use super::Complex;
