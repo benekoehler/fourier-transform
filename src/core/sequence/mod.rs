@@ -1,11 +1,14 @@
 use crate::core::complex::Complex;
 
+mod arithmetic;
+mod conversion;
+
 /// A sequence of real-valued samples.
 ///
 /// This represents discrete-time signals with real number values,
 /// commonly used in digital signal processing before transformation
 /// to the frequency domain.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, PartialOrd)]
 pub struct Sequence {
     data: Vec<f64>,
 }
@@ -104,6 +107,10 @@ impl ComplexSequence {
     pub fn get(&self, index: usize) -> Option<&Complex> {
         self.data.get(index)
     }
+
+    pub fn is_empty(&self) -> bool {
+        self.data.is_empty()
+    }
 }
 
 impl Sequence {
@@ -184,42 +191,41 @@ impl Sequence {
     pub fn get(&self, index: usize) -> Option<&f64> {
         self.data.get(index)
     }
-}
 
-impl IntoIterator for Sequence {
-    type Item = f64;
-    type IntoIter = std::vec::IntoIter<f64>;
-
-    fn into_iter(self) -> Self::IntoIter {
-        self.data.into_iter()
+    pub fn is_empty(&self) -> bool {
+        self.data.is_empty()
     }
-}
 
-impl IntoIterator for ComplexSequence {
-    type Item = Complex;
-    type IntoIter = std::vec::IntoIter<Complex>;
+    /// Zero-pads the sequence to a specified length.
+    ///
+    /// If the target length is less than or equal to the current length,
+    /// returns a clone of the sequence. Otherwise, appends zeros to reach
+    /// the target length.
+    ///
+    /// # Arguments
+    ///
+    /// * `target_len` - The desired length after padding
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// let seq = Sequence::new(vec![1.0, 2.0, 3.0]);
+    /// let padded = seq.zero_pad(5);
+    /// // padded is [1.0, 2.0, 3.0, 0.0, 0.0]
+    /// ```
+    pub fn zero_pad(&self, target_len: usize) -> Self {
+        if target_len <= self.len() {
+            return self.clone();
+        }
 
-    fn into_iter(self) -> Self::IntoIter {
-        self.data.into_iter()
-    }
-}
-
-impl From<Sequence> for ComplexSequence {
-    fn from(seq: Sequence) -> Self {
-        let data = seq.data.iter().map(|&x| Complex::new(x, 0.0)).collect();
-        ComplexSequence { data }
-    }
-}
-
-impl From<ComplexSequence> for Sequence {
-    fn from(seq: ComplexSequence) -> Self {
-        let data = seq.data.iter().map(|&x| x.real).collect();
-        Sequence { data }
+        let mut padded_data = self.data.clone();
+        padded_data.resize(target_len, 0.0);
+        Sequence::new(padded_data)
     }
 }
 
 #[cfg(test)]
-mod test {
+mod tests {
     use super::*;
 
     // ===== Sequence (Real) Tests =====
@@ -402,51 +408,38 @@ mod test {
         }
     }
 
-    // ===== Conversion Tests =====
-
     #[test]
-    fn real_to_complex_conversion() {
-        let real_seq = Sequence::new(vec![1.0, 2.0, 3.0]);
-        let complex_seq: ComplexSequence = real_seq.into();
+    fn zero_pad_extends_sequence() {
+        let seq = Sequence::new(vec![1.0, 2.0, 3.0]);
+        let padded = seq.zero_pad(5);
 
-        assert_eq!(complex_seq.len(), 3);
-        assert_eq!(complex_seq.get(0).unwrap().real, 1.0);
-        assert_eq!(complex_seq.get(0).unwrap().imaginary, 0.0);
-        assert_eq!(complex_seq.get(2).unwrap().real, 3.0);
-        assert_eq!(complex_seq.get(2).unwrap().imaginary, 0.0);
+        assert_eq!(padded.len(), 5);
+        assert_eq!(padded.get(0), Some(&1.0));
+        assert_eq!(padded.get(1), Some(&2.0));
+        assert_eq!(padded.get(2), Some(&3.0));
+        assert_eq!(padded.get(3), Some(&0.0));
+        assert_eq!(padded.get(4), Some(&0.0));
     }
 
     #[test]
-    fn complex_to_real_conversion() {
-        let complex_seq =
-            ComplexSequence::new(vec![Complex::new(1.0, 2.0), Complex::new(3.0, 4.0)]);
-        let real_seq: Sequence = complex_seq.into();
+    fn zero_pad_no_change_when_already_long_enough() {
+        let seq = Sequence::new(vec![1.0, 2.0, 3.0]);
+        let padded = seq.zero_pad(2);
 
-        assert_eq!(real_seq.len(), 2);
-        assert_eq!(*real_seq.get(0).unwrap(), 1.0);
-        assert_eq!(*real_seq.get(1).unwrap(), 3.0);
-        // Imaginary parts are dropped
+        assert_eq!(padded.len(), 3);
+        assert_eq!(padded.get(0), Some(&1.0));
+        assert_eq!(padded.get(1), Some(&2.0));
+        assert_eq!(padded.get(2), Some(&3.0));
     }
 
     #[test]
-    fn conversion_roundtrip_preserves_real_part() {
-        let original = Sequence::new(vec![1.5, 2.5, 3.5, 4.5]);
-        let complex: ComplexSequence = original.clone().into();
-        let back: Sequence = complex.into();
+    fn zero_pad_exact_length() {
+        let seq = Sequence::new(vec![1.0, 2.0, 3.0]);
+        let padded = seq.zero_pad(3);
 
-        for i in 0..4 {
-            assert_eq!(original.get(i), back.get(i));
-        }
-    }
-
-    #[test]
-    fn sinusoidal_real_to_complex_has_zero_imaginary() {
-        let real_sine = Sequence::new_sinusoidal(10, 1.0, 10.0);
-        let complex_seq: ComplexSequence = real_sine.into();
-
-        for i in 0..complex_seq.len() {
-            let val = complex_seq.get(i).unwrap();
-            assert!(val.imaginary.abs() < 1e-10, "Imaginary part should be zero");
-        }
+        assert_eq!(padded.len(), 3);
+        assert_eq!(padded.get(0), Some(&1.0));
+        assert_eq!(padded.get(1), Some(&2.0));
+        assert_eq!(padded.get(2), Some(&3.0));
     }
 }
