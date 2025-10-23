@@ -1,3 +1,113 @@
+//! # Sequence Arithmetic and Convolution
+//!
+//! This module implements arithmetic operations and convolution for sequences,
+//! enabling fundamental signal processing operations.
+//!
+//! ## Arithmetic Operations
+//!
+//! All operations are **elementwise** (pointwise), not matrix operations:
+//!
+//! **Addition:**
+//! ```text
+//! (x + y)\[n\] = x\[n\] + y\[n\]
+//! ```
+//! Combines signals, mixes audio, or adds noise.
+//!
+//! **Multiplication:**
+//! ```text
+//! (x · y)\[n\] = x\[n\] · y\[n\]
+//! ```
+//! **Warning:** This is elementwise multiplication, NOT dot product!
+//! - Used for: windowing, modulation, masking
+//! - Different from convolution or matrix multiplication
+//!
+//! **Scalar Operations:**
+//! ```text
+//! (a + x)\[n\] = a + x\[n\]  (DC offset)
+//! (a · x)\[n\] = a · x\[n\]  (amplitude scaling)
+//! ```
+//!
+//! ## Convolution
+//!
+//! Convolution is one of the most important operations in signal processing.
+//!
+//! **Definition:**
+//! ```text
+//! (x ⊛ h)\[n\] = Σ(k=0 to M-1) x\[n-k\] · h\[k\]
+//! ```
+//!
+//! **What it does:**
+//! - Models linear time-invariant (LTI) systems
+//! - Output of system = input ⊛ impulse response
+//! - "Slides" one sequence over another, multiplying and summing
+//!
+//! **Properties:**
+//! - **Commutative:** x ⊛ h = h ⊛ x
+//! - **Associative:** (x ⊛ h₁) ⊛ h₂ = x ⊛ (h₁ ⊛ h₂)
+//! - **Distributive:** x ⊛ (h₁ + h₂) = x ⊛ h₁ + x ⊛ h₂
+//! - **Identity:** x ⊛ δ = x (where δ is the impulse)
+//! - **Output length:** N + M - 1 (full convolution)
+//!
+//! **Applications:**
+//!
+//! 1. **Filtering:**
+//!    - Low-pass: smoothing, noise reduction
+//!    - High-pass: edge detection, sharpening
+//!    - Band-pass: isolate frequency ranges
+//!
+//! 2. **Audio Effects:**
+//!    - Reverb: convolve with room impulse response
+//!    - Echo: convolve with delayed impulse
+//!
+//! 3. **Image Processing:**
+//!    - Blur, sharpen, edge detection
+//!    - 2D convolution uses the same principle
+//!
+//! 4. **System Analysis:**
+//!    - Given input and output, find system response
+//!    - Deconvolution (inverse problem)
+//!
+//! **Complexity:**
+//! - Direct convolution: O(N·M)
+//! - FFT-based: O(N log N) for large signals
+//! - Use FFT when min(N,M) > ~100
+//!
+//! ## Example Usage
+//!
+//! ```rust
+//! use fourier_transforms::core::sequence::Sequence;
+//!
+//! // Create a noisy signal
+//! let signal = Sequence::new(vec![1.0, 5.0, 2.0, 8.0, 3.0]);
+//!
+//! // 3-point moving average filter (smoothing)
+//! let filter = Sequence::new(vec![1.0/3.0, 1.0/3.0, 1.0/3.0]);
+//! let smoothed = signal.convolve(&filter);
+//!
+//! // Elementwise operations
+//! let scaled = signal.clone() * 2.0;        // Amplify
+//! let shifted = signal.clone() + 1.0;       // Add DC offset
+//! let combined = signal.clone() + smoothed; // Mix signals (different lengths!)
+//!
+//! // Complex sequences (for frequency domain)
+//! let freq_data1 = ComplexSequence::new_sinusoidal(100, 10.0, 100.0);
+//! let freq_data2 = ComplexSequence::new_sinusoidal(100, 20.0, 100.0);
+//! let product = freq_data1 * freq_data2; // Elementwise complex multiplication
+//! ```
+//!
+//! ## Implementation Notes
+//!
+//! - All operators consume their arguments (move semantics)
+//! - Use `.clone()` if you need to keep the original
+//! - No bounds checking in operations - sequences must have same length
+//! - Complex operations use the `Complex` type's arithmetic
+//!
+//! ## See Also
+//!
+//! - FFT-based convolution for large sequences
+//! - Cross-correlation (similar to convolution)
+//! - Deconvolution (inverse operation)
+
 use crate::core::complex::Complex;
 use crate::core::sequence::{ComplexSequence, Sequence};
 use std::ops::{Add, Mul};
@@ -6,7 +116,7 @@ impl Sequence {
     /// Performs 1D discrete convolution between two sequences.
     ///
     /// The discrete convolution is defined as:
-    /// (x * h)[n] = Σ x[k] · h[n - k]
+    /// (x * h)\[n\] = Σ x\[k\] · h\[n - k\]
     ///
     /// The output length is `self.len() + other.len() - 1`.
     /// This is known as the "full" convolution mode.

@@ -1,3 +1,122 @@
+//! # Sequences - Discrete-Time Signals
+//!
+//! This module provides types and operations for working with discrete-time signals,
+//! the fundamental building blocks of digital signal processing.
+//!
+//! ## What is a Sequence?
+//!
+//! A sequence is an ordered collection of samples taken at discrete time intervals.
+//! In digital signal processing, we work with sequences instead of continuous signals
+//! because computers can only store and process discrete values.
+//!
+//! **Real Sequences (`Sequence`):**
+//! - Represent real-valued signals: x\[n\] ∈ ℝ
+//! - Examples: audio samples, sensor readings, stock prices
+//! - Common in time-domain analysis
+//!
+//! **Complex Sequences (`ComplexSequence`):**
+//! - Represent complex-valued signals: x\[n\] ∈ ℂ
+//! - Examples: DFT output, quadrature signals, frequency-domain data
+//! - Essential for frequency analysis
+//!
+//! ## Sampling and Discrete Time
+//!
+//! When we sample a continuous signal at regular intervals:
+//! ```text
+//! x\[n\] = x_continuous(n · T)
+//! ```
+//! where:
+//! - `n` is the sample index (0, 1, 2, ...)
+//! - `T` is the sampling period (seconds between samples)
+//! - `f_s = 1/T` is the sampling rate (samples per second, Hz)
+//!
+//! **Nyquist Theorem:** To avoid aliasing, sample at least twice the highest frequency:
+//! ```text
+//! f_s ≥ 2 · f_max
+//! ```
+//!
+//! ## Signal Types
+//!
+//! **Impulse (Delta Function):**
+//! ```text
+//! δ\[n\] = { 1 if n=0, 0 otherwise }
+//! ```
+//! The identity element for convolution.
+//!
+//! **Sinusoid:**
+//! ```text
+//! x\[n\] = A · sin(2π · f · n/f_s + φ)
+//! ```
+//! - A: amplitude
+//! - f: frequency (Hz)
+//! - φ: phase offset
+//!
+//! **Complex Exponential:**
+//! ```text
+//! x\[n\] = A · e^(i·2π·f·n/f_s) = A · (cos(2π·f·n/f_s) + i·sin(2π·f·n/f_s))
+//! ```
+//! Fundamental in Fourier analysis - represents a pure frequency.
+//!
+//! ## Operations
+//!
+//! **Pointwise Operations:**
+//! - Addition: `(x + y)\[n\] = x\[n\] + y\[n\]`
+//! - Multiplication: `(x · y)\[n\] = x\[n\] · y\[n\]` (elementwise, not dot product!)
+//! - Scalar: `(a · x)\[n\] = a · x\[n\]`
+//!
+//! **Convolution:**
+//! ```text
+//! (x ⊛ h)\[n\] = Σ_k x\[k\] · h\[n-k\]
+//! ```
+//! - Models systems: output = input ⊛ impulse_response
+//! - Filtering, blurring, echo effects
+//! - Output length: N + M - 1
+//!
+//! **Zero-Padding:**
+//! - Extends sequence with zeros
+//! - Useful for:
+//!   - FFT (prefer power-of-2 lengths)
+//!   - Linear convolution via DFT
+//!   - Frequency interpolation
+//!
+//! ## Example Usage
+//!
+//! ```rust
+//! use fourier_transforms::core::sequence::Sequence;
+//!
+//! // Create a 440 Hz tone (musical note A4) sampled at 44.1 kHz
+//! let sample_rate = 44100.0;
+//! let duration_samples = 44100; // 1 second
+//! let signal = Sequence::new_sinusoidal(duration_samples, 440.0, sample_rate);
+//!
+//! // Apply a simple averaging filter (smoothing)
+//! let filter = Sequence::new(vec![0.25, 0.5, 0.25]);
+//! let smoothed = signal.convolve(&filter);
+//!
+//! // Combine signals (mixing)
+//! let signal2 = Sequence::new_sinusoidal(duration_samples, 880.0, sample_rate);
+//! let mixed = signal + signal2;
+//!
+//! // Scale amplitude
+//! let quieter = mixed * 0.5;
+//! ```
+//!
+//! ## Conversions
+//!
+//! - `Sequence → ComplexSequence`: Real part = original, imaginary part = 0
+//! - `ComplexSequence → Sequence`: Extracts real part only (discards imaginary)
+//!
+//! This is useful for:
+//! - Preparing real signals for DFT
+//! - Extracting magnitude/phase after IDFT
+//!
+//! ## Performance Considerations
+//!
+//! - All operations use `Vec<f64>` or `Vec<Complex>` internally
+//! - Cloning is explicit (no implicit copies)
+//! - Iterators provided for efficient traversal
+//! - Convolution is O(N·M) - use FFT-based for large signals
+
 use crate::core::complex::Complex;
 
 mod arithmetic;
