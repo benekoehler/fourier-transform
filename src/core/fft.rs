@@ -122,7 +122,10 @@
 //! - [`dft`](crate::core::dft) - Naive O(N²) implementation for comparison
 //! - External crates: `rustfft`, `fftw3` for production use
 
-use crate::core::sequence::{ComplexSequence, Sequence};
+use crate::core::{
+    complex::Complex,
+    sequence::{ComplexSequence, Sequence},
+};
 
 /// Computes the Fast Fourier Transform of a real-valued signal.
 
@@ -134,21 +137,140 @@ use crate::core::sequence::{ComplexSequence, Sequence};
 pub fn fft(signal: Sequence) -> ComplexSequence {
     // TODO: Implement Cooley-Tukey FFT algorithm
 
-    let N = signal.len();
+    let n = signal.len();
 
-    if N == 0 {
+    if n == 0 {
         return ComplexSequence::new(vec![]);
     }
 
-    if N & (N - 1) != 0 {
+    if n == 1 {
+        return signal.into();
+    }
+
+    // Check if n is a power of 2: powers of 2 have only one bit set,
+    // so n & (n-1) equals 0 (e.g., 8=1000, 7=0111, 8&7=0000)
+    if n & (n - 1) != 0 {
         panic!("Input length must be a power of 2 for FFT");
     }
 
-    ComplexSequence::new(vec![])
+    let (even_vec, odd_vec) =
+        signal
+            .into_iter()
+            .enumerate()
+            .fold((vec![], vec![]), |(mut even, mut odd), (i, value)| {
+                if i % 2 == 0 {
+                    even.push(value);
+                } else {
+                    odd.push(value);
+                }
+
+                (even, odd)
+            });
+
+    let even = Sequence::new(even_vec);
+    let odd = Sequence::new(odd_vec);
+    let fft_even = fft(even);
+    let fft_odd = fft(odd);
+
+    let mut result = vec![Complex::new(0.0, 0.0); n];
+
+    for k in 0..n / 2 {
+        let angle = -2.0 * std::f64::consts::PI * (k as f64) / (n as f64);
+        let twiddle = Complex::from_polar(1.0, angle);
+
+        let even_val = *fft_even.get(k).unwrap();
+        let t = twiddle * *fft_odd.get(k).unwrap();
+
+        result[k] = even_val + t; // First half: X[k]
+        result[k + n / 2] = even_val - t; // Second half: X[k + N/2]
+    }
+
+    ComplexSequence::new(result)
 }
 
 pub fn ifft(signal: ComplexSequence) -> ComplexSequence {
     // TODO: Implement Cooley-Tukey iFFT algorithm
     // For now, this is a stub
     ComplexSequence::new(vec![])
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+    use crate::core::dft::dft;
+    use crate::core::{complex::Complex, sequence::Sequence};
+    use std::time::Instant;
+
+    #[test]
+    fn dft_vs_fft() {
+        let signal = Sequence::new_sinusoidal(8, 1.0, 8.0);
+
+        let spectrum_fft = fft(signal.clone());
+        let spectrum_dft = dft(signal);
+
+        assert!(
+            spectrum_dft
+                .into_iter()
+                .zip(spectrum_fft.into_iter())
+                .all(|(x, y)| {
+                    println!("DFT: {x:?}, FFT: {y:?}");
+
+                    x - y < Complex::new(1e-10, 1e-10)
+                })
+        )
+    }
+
+    #[test]
+    fn performance_comparison() {
+        // Test with different sizes to see the O(N²) vs O(N log N) difference
+        let sizes = vec![64, 128, 256, 512, 1024];
+
+        // println!("\n{'='*60}");
+        println!("FFT vs DFT Performance Comparison");
+        // println!("{'='*60}");
+        println!(
+            "{:<10} {:<15} {:<15} {:<10}",
+            "Size", "DFT (ms)", "FFT (ms)", "Speedup"
+        );
+        // println!("{'-'*60}");
+
+        for &size in &sizes {
+            let signal = Sequence::new_random(size);
+
+            // Time DFT
+            let start = Instant::now();
+            let _dft_result = dft(signal.clone());
+            let dft_time = start.elapsed();
+
+            // Time FFT
+            let start = Instant::now();
+            let _fft_result = fft(signal.clone());
+            let fft_time = start.elapsed();
+
+            let speedup = dft_time.as_secs_f64() / fft_time.as_secs_f64();
+
+            println!(
+                "{:<10} {:<15.4} {:<15.4} {:<10.2}x",
+                size,
+                dft_time.as_secs_f64() * 1000.0,
+                fft_time.as_secs_f64() * 1000.0,
+                speedup
+            );
+
+            // Verify correctness
+            let dft_result = dft(signal.clone());
+            let fft_result = fft(signal);
+
+            assert!(
+                dft_result
+                    .into_iter()
+                    .zip(fft_result.into_iter())
+                    .all(|(x, y)| (x - y).magnitude() < 1e-8),
+                "FFT and DFT results don't match for size {}",
+                size
+            );
+        }
+
+        // println!("{'='*60}\n");
+    }
 }

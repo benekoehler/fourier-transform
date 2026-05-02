@@ -261,7 +261,7 @@ mod tests {
 
         let frequency_domain_energy: f64 = transformed
             .into_iter()
-            .map(|X_k| X_k.magnitude().powi(2) / (signal.len() as f64))
+            .map(|x_k| x_k.magnitude().powi(2) / (signal.len() as f64))
             .sum();
 
         assert!((time_domain_energy - frequency_domain_energy).abs() < 1e-10);
@@ -274,13 +274,13 @@ mod tests {
         let signal = Sequence::new(vec![1.0, 2.0, 3.0, 4.0]);
         let transformed = dft(signal);
 
-        let N = transformed.len();
-        for k in 1..N / 2 {
-            let X_k = transformed.get(k).unwrap();
-            let X_Nk = transformed.get(N - k).unwrap();
+        let n = transformed.len();
+        for k in 1..n / 2 {
+            let x_k = transformed.get(k).unwrap();
+            let x_nk = transformed.get(n - k).unwrap();
 
-            assert!((X_k.real - X_Nk.real).abs() < 1e-10);
-            assert!((X_k.imaginary + X_Nk.imaginary).abs() < 1e-10);
+            assert!((x_k.real - x_nk.real).abs() < 1e-10);
+            assert!((x_k.imaginary + x_nk.imaginary).abs() < 1e-10);
         }
     }
 
